@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>The Grand Palace | Premium Checkout</title>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root { --gold: #c5a059; --dark: #0a192f; --success: #10b981; }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
+        body { background: #f4f7f6; color: var(--dark); }
+
+        /* UI Elements */
+        nav { background: var(--dark); color: white; padding: 20px 60px; display: flex; justify-content: space-between; align-items: center; }
+        .logo { font-family: 'Playfair Display', serif; color: var(--gold); font-size: 24px; }
+        
+        .container { max-width: 1200px; margin: 50px auto; padding: 0 20px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 30px; }
+        .card { background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 20px rgba(0,0,0,0.05); }
+        .card img { width: 100%; height: 200px; object-fit: cover; }
+        .card-body { padding: 20px; }
+        .btn-gold { width: 100%; background: var(--dark); color: white; border: none; padding: 12px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-gold:hover { background: var(--gold); }
+
+        /* Multi-Step Modal */
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center; }
+        .modal-content { background: white; width: 450px; border-radius: 15px; padding: 30px; position: relative; animation: slideUp 0.4s ease; }
+        @keyframes slideUp { from { transform: translateY(50px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        .step { display: none; }
+        .step.active { display: block; }
+        
+        input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 5px; }
+
+        /* Bill Summary Styling */
+        .bill-row { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 14px; }
+        .total-row { border-top: 2px solid #eee; padding-top: 10px; font-weight: bold; font-size: 18px; color: var(--gold); }
+
+        /* Payment Form */
+        .card-mockup { background: linear-gradient(135deg, #0a192f, #1e3a8a); color: white; padding: 20px; border-radius: 10px; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+
+    <nav><div class="logo">THE GRAND PALACE</div></nav>
+
+    <div class="container">
+        <h2 style="margin-bottom: 30px; font-family:'Playfair Display'">Our Luxury Collections</h2>
+        <div id="room-grid" class="grid"></div>
+    </div>
+
+    <!-- Multi-Step Checkout Modal -->
+    <div id="checkoutModal" class="modal-overlay">
+        <div class="modal-content">
+            
+            <!-- Step 1: Reservation Details -->
+            <div id="step1" class="step active">
+                <h3 style="margin-bottom:15px;">Reservation Details</h3>
+                <input type="text" id="custName" placeholder="Full Name">
+                <input type="number" id="numNights" placeholder="Nights" min="1">
+                <button class="btn-gold" onclick="goToStep2()">Next: Review Bill</button>
+            </div>
+
+            <!-- Step 2: Bill Confirmation -->
+            <div id="step2" class="step">
+                <h3 style="margin-bottom:15px;">Confirm Your Bill</h3>
+                <div id="bill-details">
+                    <!-- Dynamic Bill Info -->
+                </div>
+                <button class="btn-gold" style="margin-top:20px;" onclick="goToStep3()">Proceed to Payment</button>
+                <button onclick="resetSteps()" style="width:100%; margin-top:10px; background:none; border:none; color:red; cursor:pointer;">Back</button>
+            </div>
+
+            <!-- Step 3: Secure Payment -->
+            <div id="step3" class="step">
+                <h3 style="margin-bottom:15px;">Secure Payment</h3>
+                <div class="card-mockup">
+                    <p style="font-size:10px; opacity:0.7;">CREDIT CARD</p>
+                    <p style="font-size:18px; margin:15px 0;">**** **** **** 4242</p>
+                    <div style="display:flex; justify-content:space-between;">
+                        <span>EXPIRES: 12/28</span>
+                        <span>VISA</span>
+                    </div>
+                </div>
+                <input type="text" placeholder="Card Holder Name">
+                <input type="text" placeholder="CVV" maxlength="3" style="width:80px">
+                <button class="btn-gold" style="background:var(--success)" onclick="finalConfirm()">Pay Now & Confirm</button>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        let rooms = [];
+        let activeRoomId = null;
+        let finalBill = {};
+
+        async function load() {
+            const res = await fetch('/api/rooms');
+            rooms = await res.json();
+            document.getElementById('room-grid').innerHTML = rooms.map(r => `
+                <div class="card">
+                    <img src="${r.image}">
+                    <div class="card-body">
+                        <h4>${r.type}</h4>
+                        <p style="color:var(--gold); font-weight:bold; margin:10px 0;">$${r.price}/night</p>
+                        <button class="btn-gold" onclick="startCheckout(${r.id})">Reserve Now</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function startCheckout(id) {
+            activeRoomId = id;
+            document.getElementById('checkoutModal').style.display = 'flex';
+        }
+
+        async function goToStep2() {
+            const name = document.getElementById('custName').value;
+            const nights = document.getElementById('numNights').value;
+            if(!name || !nights) return alert("Fill all fields");
+
+            const res = await fetch('/api/calculate-bill', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ roomId: activeRoomId, nights })
+            });
+            
+            finalBill = await res.json();
+            finalBill.guest = name;
+
+            document.getElementById('bill-details').innerHTML = `
+                <div class="bill-row"><span>Room:</span> <span>${finalBill.roomType}</span></div>
+                <div class="bill-row"><span>Nights:</span> <span>${nights}</span></div>
+                <div class="bill-row"><span>Subtotal:</span> <span>$${finalBill.subtotal}</span></div>
+                <div class="bill-row"><span>GST (18%):</span> <span>$${finalBill.tax}</span></div>
+                <div class="bill-row"><span>Service Charge:</span> <span>$${finalBill.serviceFee}</span></div>
+                <div class="bill-row total-row"><span>TOTAL:</span> <span>$${finalBill.total}</span></div>
+            `;
+
+            switchStep(2);
+        }
+
+        function goToStep3() { switchStep(3); }
+
+        function switchStep(n) {
+            document.querySelectorAll('.step').forEach(s => s.classList.remove('active'));
+            document.getElementById('step' + n).classList.add('active');
+        }
+
+        function finalConfirm() {
+            alert(`PAYMENT SUCCESSFUL!\n\nInvoice for ${finalBill.guest}\nTotal Paid: $${finalBill.total}\n\nYour room is reserved. Check your email for details.`);
+            location.reload();
+        }
+
+        function resetSteps() { location.reload(); }
+
+        load();
+    </script>
+</body>
+</html>
